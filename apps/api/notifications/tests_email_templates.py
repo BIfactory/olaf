@@ -341,10 +341,15 @@ class TemplateSmokeTests(TestCase):
                 "topic_url": "https://x.com/topic/42",
                 "parent_label": "akce Spring Camp",
                 "author_name": "Marta Member",
+                "recipient": _fake_user(first_name="Pavel"),
+                "is_topic_author": False,
             },
         )
         for body in (text, html):
-            self.assertIn("Olaf", body)  # recipient
+            # Oslovení patří adresátovi (5. pád), ne autorovi tématu.
+            self.assertIn("Ahoj Pavle", body)
+            self.assertNotIn("Ahoj Olaf", body)
+            self.assertNotIn("tvého tématu", body)
             self.assertIn("Marta Member", body)
             self.assertIn("Sraz v 9", body)
             self.assertIn("9:00 sedí", body)

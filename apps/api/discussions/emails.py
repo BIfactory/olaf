@@ -185,12 +185,17 @@ def send_comment_notification(comment: Comment) -> None:
         if not is_mandatory and not user.notify_on_discussion_reply:
             continue
 
+        # Oslovení patří adresátovi e-mailu, ne autorovi tématu —
+        # audience zahrnuje i předchozí komentátory a organizátory.
+        # „do tvého tématu" jen pro autora tématu. User report 2026-12.
         context = {
             "topic": topic,
             "comment": comment,
             "topic_url": comment_url,
             "parent_label": parent_label,
             "author_name": author_name,
+            "recipient": user,
+            "is_topic_author": user.pk == topic.author_id,
         }
         send_branded_email(
             subject=subject,

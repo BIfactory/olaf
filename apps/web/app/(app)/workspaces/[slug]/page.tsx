@@ -475,11 +475,14 @@ function EventCard({
     event.my_rsvp_status === "yes" ||
     event.my_rsvp_status === "waitlist" ||
     event.my_rsvp_status === "pending_approval";
+  // Sdílená akce / akce nadřazené komunity patří jiné komunitě —
+  // odkazy musí vést na její primární komunitu, ne na tuto.
+  const eventWsSlug = event.workspace_slug || workspaceSlug;
   const href = showStatus
-    ? `/tvurce/akce/${workspaceSlug}/${event.slug}`
+    ? `/tvurce/akce/${eventWsSlug}/${event.slug}`
     : hasActiveRsvp
-      ? `/events/${workspaceSlug}/${event.slug}`
-      : `/${workspaceSlug}/e/${event.slug}`;
+      ? `/events/${eventWsSlug}/${event.slug}`
+      : `/${eventWsSlug}/e/${event.slug}`;
   return (
     <Link
       href={href}

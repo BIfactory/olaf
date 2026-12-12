@@ -64,7 +64,7 @@ def _validate_url_target(ical_url: str) -> None:
         addr_infos = socket.getaddrinfo(hostname, None)
     except socket.gaierror as exc:
         raise ICalFetchError(f"Nepodařilo se resolvovat DNS: {exc}") from exc
-    for family, _type, _proto, _canon, sockaddr in addr_infos:
+    for _family, _type, _proto, _canon, sockaddr in addr_infos:
         ip_str = sockaddr[0]
         try:
             ip = ipaddress.ip_address(ip_str)
@@ -117,7 +117,7 @@ def fetch_and_parse(ical_url: str) -> list[dict]:
         raise ICalFetchError(f"Neplatný iCal formát: {exc}") from exc
 
     # Expand recurring events do horizontu
-    today = dt.datetime.now(dt.timezone.utc)
+    today = dt.datetime.now(dt.UTC)
     horizon_end = today + dt.timedelta(days=SYNC_HORIZON_DAYS)
 
     try:
@@ -126,7 +126,7 @@ def fetch_and_parse(ical_url: str) -> list[dict]:
         # recurring_ical_events občas fail na malformed RRULE, ale
         # jednotlivé VEVENTy jsou stále OK. Fallback: použij jen ne-recurring.
         events = [c for c in cal.walk("VEVENT") if not c.get("RRULE")]
-        _ = exc  # noqa: F841
+        _ = exc
 
     blocks: list[dict] = []
     for ev in events:
@@ -155,15 +155,15 @@ def _event_to_block(vevent) -> dict | None:
     else:
         # Timezone-aware datetime → ISO s Z suffixem
         if start.tzinfo is None:
-            start = start.replace(tzinfo=dt.timezone.utc)
+            start = start.replace(tzinfo=dt.UTC)
         if isinstance(end, dt.datetime):
             if end.tzinfo is None:
-                end = end.replace(tzinfo=dt.timezone.utc)
+                end = end.replace(tzinfo=dt.UTC)
         else:
             # end is date-only, přepočítej na start of day UTC
-            end = dt.datetime.combine(end, dt.time.min, tzinfo=dt.timezone.utc)
-        start_iso = start.astimezone(dt.timezone.utc).isoformat()
-        end_iso = end.astimezone(dt.timezone.utc).isoformat()
+            end = dt.datetime.combine(end, dt.time.min, tzinfo=dt.UTC)
+        start_iso = start.astimezone(dt.UTC).isoformat()
+        end_iso = end.astimezone(dt.UTC).isoformat()
 
     return {
         "starts": start_iso,

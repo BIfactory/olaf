@@ -270,7 +270,7 @@ def _plan_by_lookup(request: Request) -> dict[int, list[dict]]:
             }
         )
     # Vyhoď unused workspace reference — abychom nevraceli globální fetch
-    _ = Workspace  # noqa: F841 — kept import readable
+    _ = Workspace
     return result
 
 
@@ -392,6 +392,7 @@ def race_my_communities(request: Request) -> Response:
     počet členů s aspoň jedním race favorite (pro empty-state hint).
     """
     from django.db.models import Count
+
     from workspaces.models import Workspace, WorkspaceMember
 
     my_ws_ids = _my_active_workspace_ids(request.user)

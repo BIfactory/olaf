@@ -70,11 +70,11 @@ class ICalParsingTests(TestCase):
         vev = icalendar.Event()
         vev.add(
             "dtstart",
-            dt.datetime(2027, 1, 15, 10, 0, tzinfo=dt.timezone.utc),
+            dt.datetime(2027, 1, 15, 10, 0, tzinfo=dt.UTC),
         )
         vev.add(
             "dtend",
-            dt.datetime(2027, 1, 15, 11, 0, tzinfo=dt.timezone.utc),
+            dt.datetime(2027, 1, 15, 11, 0, tzinfo=dt.UTC),
         )
         block = _event_to_block(vev)
         self.assertFalse(block["all_day"])
@@ -85,12 +85,14 @@ class ICalParsingTests(TestCase):
 
         from .services import ICalFetchError
 
-        with mock.patch(
-            "personal_calendar.services.urllib.request.urlopen",
-            side_effect=urllib.error.URLError("boom"),
+        with (
+            mock.patch(
+                "personal_calendar.services.urllib.request.urlopen",
+                side_effect=urllib.error.URLError("boom"),
+            ),
+            self.assertRaises(ICalFetchError),
         ):
-            with self.assertRaises(ICalFetchError):
-                fetch_and_parse("https://example.com/cal.ics")
+            fetch_and_parse("https://example.com/cal.ics")
 
     def test_privacy_no_summary_in_block(self) -> None:
         """PRIVACY GATE — block nesmí obsahovat summary / location /
@@ -100,11 +102,11 @@ class ICalParsingTests(TestCase):
         vev = icalendar.Event()
         vev.add(
             "dtstart",
-            dt.datetime(2027, 1, 15, 10, 0, tzinfo=dt.timezone.utc),
+            dt.datetime(2027, 1, 15, 10, 0, tzinfo=dt.UTC),
         )
         vev.add(
             "dtend",
-            dt.datetime(2027, 1, 15, 11, 0, tzinfo=dt.timezone.utc),
+            dt.datetime(2027, 1, 15, 11, 0, tzinfo=dt.UTC),
         )
         vev.add("summary", "Tajná schůzka")
         vev.add("location", "Prague")

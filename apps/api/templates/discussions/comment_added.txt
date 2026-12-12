@@ -1,6 +1,6 @@
-Ahoj{% if topic.author.first_name %} {{ topic.author.first_name }}{% endif %},
+{% load czech %}Ahoj{% if recipient.first_name %} {{ recipient.first_name|czech_vocative }}{% endif %},
 
-{{ author_name }} přidal/a odpověď do tvého tématu „{{ topic.title }}" ({{ parent_label }}).
+{{ author_name }} přidal/a odpověď do {% if is_topic_author %}tvého tématu{% else %}tématu{% endif %} „{{ topic.title }}" ({{ parent_label }}).
 
 {{ comment.body }}
 

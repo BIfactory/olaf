@@ -269,3 +269,127 @@ class EventReplyFanoutTests(TestCase):
             recipients,
             {"owner@example.com", "collab@example.com", "regular@example.com"},
         )
+
+
+class ReplyEmailGreetingTests(TestCase):
+    """Regrese 2026-12: e-mail o nové odpovědi oslovoval autora tématu
+    („Ahoj Nicola") místo skutečného adresáta (Pavel). Oslovení musí
+    patřit adresátovi (5. pád), „do tvého tématu" jen autorovi tématu
+    a výběr adresátů se nesmí změnit."""
+
+    def setUp(self):
+        self.ws = Workspace.objects.create(slug="greet", name="Greet")
+        self.nicola = User.objects.create_user(
+            email="nicola@example.com", password="pass-abcdef-1234",
+            first_name="Nicola", last_name="Drdlová", email_verified=True,
+        )
+        self.pavel = User.objects.create_user(
+            email="pavel@example.com", password="pass-abcdef-1234",
+            first_name="Pavel", last_name="Uchytil", email_verified=True,
+        )
+        self.noname = User.objects.create_user(
+            email="noname@example.com", password="pass-abcdef-1234",
+            first_name="", last_name="", email_verified=True,
+        )
+        for u in (self.nicola, self.pavel, self.noname):
+            WorkspaceMember.objects.create(
+                workspace=self.ws, user=u, role=WorkspaceMember.ROLE_MEMBER
+            )
+        self.topic = Topic.objects.create(
+            parent_type=Topic.PARENT_WORKSPACE,
+            parent_id=self.ws.pk,
+            author=self.nicola,
+            title="Setkání bez běžeckých tenisek",
+            body="Kdo dorazí?",
+        )
+        Comment.objects.create(topic=self.topic, author=self.pavel, body="Já.")
+        Comment.objects.create(topic=self.topic, author=self.noname, body="Taky.")
+
+    @staticmethod
+    def _bodies(message) -> tuple[str, str]:
+        html = next(
+            content for content, mime in message.alternatives
+            if mime == "text/html"
+        )
+        return message.body, html
+
+    def _only_mail_to(self, address: str):
+        msgs = [m for m in mail.outbox if address in m.to]
+        self.assertEqual(len(msgs), 1, f"čekán právě 1 e-mail pro {address}")
+        self.assertEqual(msgs[0].to, [address])
+        return msgs[0]
+
+    def test_topic_author_reply_greets_recipient_not_author(self):
+        """Nicolin scénář: autorka tématu odpoví ve vlastním vlákně,
+        Pavel (předchozí komentátor) musí dostat „Ahoj Pavle"."""
+        mail.outbox.clear()
+        reply = Comment.objects.create(
+            topic=self.topic, author=self.nicola, body="Musíme Vám to…"
+        )
+
+        send_comment_notification(reply)
+
+        # Adresáti beze změny: oba předchozí komentátoři, autorka ne.
+        self.assertEqual(
+            sorted(addr for m in mail.outbox for addr in m.to),
+            ["noname@example.com", "pavel@example.com"],
+        )
+        msg = self._only_mail_to("pavel@example.com")
+        for body in self._bodies(msg):
+            self.assertIn("Ahoj Pavle,", body)
+            self.assertNotIn("Ahoj Nicol", body)
+            self.assertNotIn("tvého tématu", body)
+            self.assertIn("do tématu", body)
+            self.assertIn("Nicola Drdlová", body)  # autor odpovědi zůstává
+
+    def test_topic_author_gets_own_topic_wording(self):
+        mail.outbox.clear()
+        reply = Comment.objects.create(
+            topic=self.topic, author=self.pavel, body="Ještě dotaz."
+        )
+
+        send_comment_notification(reply)
+
+        self.assertEqual(
+            sorted(addr for m in mail.outbox for addr in m.to),
+            ["nicola@example.com", "noname@example.com"],
+        )
+        msg = self._only_mail_to("nicola@example.com")
+        for body in self._bodies(msg):
+            self.assertIn("Ahoj Nicolo,", body)
+            self.assertIn("do tvého tématu", body)
+            self.assertNotIn("Ahoj Pavl", body)
+
+    def test_recipient_without_first_name_gets_neutral_greeting(self):
+        mail.outbox.clear()
+        reply = Comment.objects.create(
+            topic=self.topic, author=self.nicola, body="Díky."
+        )
+
+        send_comment_notification(reply)
+
+        msg = self._only_mail_to("noname@example.com")
+        for body in self._bodies(msg):
+            self.assertIn("Ahoj,", body)
+            self.assertNotIn("Ahoj Nicol", body)
+            self.assertNotIn("Ahoj Pavl", body)
+
+    def test_api_reply_sends_exactly_one_mail_per_recipient(self):
+        """End-to-end přes API endpoint: žádné duplicitní odeslání."""
+        from django.urls import reverse
+
+        self.client.force_login(self.nicola)
+        mail.outbox.clear()
+        url = reverse(
+            "discussions:workspace-topic-comments",
+            kwargs={"slug": self.ws.slug, "topic_id": self.topic.pk},
+        )
+        resp = self.client.post(url, {"body": "Musíme Vám to…"})
+        self.assertEqual(resp.status_code, 201, resp.content)
+
+        recipients = [addr for m in mail.outbox for addr in m.to]
+        self.assertEqual(
+            sorted(recipients), ["noname@example.com", "pavel@example.com"]
+        )
+        msg = self._only_mail_to("pavel@example.com")
+        self.assertIn("Ahoj Pavle,", msg.body)

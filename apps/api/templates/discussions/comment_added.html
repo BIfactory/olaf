@@ -1,13 +1,14 @@
 {% extends "emails/_base.html" %}
+{% load czech %}
 
 {% block subject %}{{ author_name }} odpověděl/a — {{ topic.title }}{% endblock %}
 
 {% block body %}
   <p style="margin:0 0 16px;font-size:18px;font-weight:600;color:#1a1a1a;">
-    Ahoj{% if topic.author.first_name %} {{ topic.author.first_name }}{% endif %},
+    Ahoj{% if recipient.first_name %} {{ recipient.first_name|czech_vocative }}{% endif %},
   </p>
   <p style="margin:0 0 20px;">
-    <strong>{{ author_name }}</strong> přidal/a odpověď do tvého tématu <strong>„{{ topic.title }}"</strong> ({{ parent_label }}).
+    <strong>{{ author_name }}</strong> přidal/a odpověď do {% if is_topic_author %}tvého tématu{% else %}tématu{% endif %} <strong>„{{ topic.title }}"</strong> ({{ parent_label }}).
   </p>
 
   <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%" style="margin:0 0 24px;background-color:#faf8f4;border-left:3px solid #f59e0b;border-radius:6px;">

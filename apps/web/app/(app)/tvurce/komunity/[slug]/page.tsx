@@ -369,7 +369,10 @@ function EventMobileCard({
   event: EventSummary;
   wsSlug: string;
 }) {
-  const href = `/tvurce/akce/${wsSlug}/${event.slug}`;
+  // Akce v seznamu komunity může patřit jiné komunitě (sdílená akce,
+  // akce nadřazené komunity) — odkaz musí jít na primární komunitu
+  // akce, jinak cockpit dostane 404 a přesměruje na „Moje akce".
+  const href = `/tvurce/akce/${event.workspace_slug || wsSlug}/${event.slug}`;
   const starts = new Date(event.starts_at);
   const dateLabel = starts.toLocaleDateString("cs-CZ", {
     day: "numeric",
@@ -426,7 +429,10 @@ function EventRow({
   wsSlug: string;
 }) {
   const router = useRouter();
-  const href = `/tvurce/akce/${wsSlug}/${event.slug}`;
+  // Akce v seznamu komunity může patřit jiné komunitě (sdílená akce,
+  // akce nadřazené komunity) — odkaz musí jít na primární komunitu
+  // akce, jinak cockpit dostane 404 a přesměruje na „Moje akce".
+  const href = `/tvurce/akce/${event.workspace_slug || wsSlug}/${event.slug}`;
   const starts = new Date(event.starts_at);
 
   function handleRowClick(e: ReactMouseEvent<HTMLTableRowElement>) {

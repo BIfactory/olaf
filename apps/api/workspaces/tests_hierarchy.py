@@ -6,6 +6,8 @@ status=active → propagace do race calendar effective membership.
 """
 from __future__ import annotations
 
+from datetime import UTC
+
 from django.test import TestCase
 from rest_framework import status
 from rest_framework.test import APIClient
@@ -273,7 +275,7 @@ class WorkspaceEventPropagationTests(TestCase):
         self.child = _mk_ws("beskydske", "Beskydské výběhy", self.local_admin)
 
         # Vytvoř event v parent workspace
-        from datetime import datetime, timedelta, timezone as dt_tz
+        from datetime import datetime, timedelta
 
         from events.models import Event
 
@@ -281,8 +283,8 @@ class WorkspaceEventPropagationTests(TestCase):
             workspace=self.parent,
             slug="spring-camp",
             title="Spring Camp Beskydy",
-            starts_at=datetime.now(dt_tz.utc) + timedelta(days=30),
-            ends_at=datetime.now(dt_tz.utc) + timedelta(days=33),
+            starts_at=datetime.now(UTC) + timedelta(days=30),
+            ends_at=datetime.now(UTC) + timedelta(days=33),
             status=Event.STATUS_PUBLISHED,
         )
 
@@ -316,7 +318,7 @@ class WorkspaceEventPropagationTests(TestCase):
     def test_child_events_dont_leak_upward(self) -> None:
         """Parent listing NEsmí vidět child's events (jednosměrná propagace).
         Umbrella se dolů dívá, ne nahoru."""
-        from datetime import datetime, timedelta, timezone as dt_tz
+        from datetime import datetime, timedelta
 
         from events.models import Event
 
@@ -324,8 +326,8 @@ class WorkspaceEventPropagationTests(TestCase):
             workspace=self.child,
             slug="local-run",
             title="Beskydský půlmaraton",
-            starts_at=datetime.now(dt_tz.utc) + timedelta(days=14),
-            ends_at=datetime.now(dt_tz.utc) + timedelta(days=14),
+            starts_at=datetime.now(UTC) + timedelta(days=14),
+            ends_at=datetime.now(UTC) + timedelta(days=14),
             status=Event.STATUS_PUBLISHED,
         )
         self._activate_link()

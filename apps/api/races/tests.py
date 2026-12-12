@@ -998,9 +998,10 @@ class SyncFieldExtractionTests(TestCase):
     def test_new_race_creates_successfully(self) -> None:
         """End-to-end: nová race se vytvoří přes sync bez IntegrityError.
         Regression test pro bug 2026-09-29."""
-        from django.core.management import call_command
         from io import StringIO
         from unittest import mock
+
+        from django.core.management import call_command
 
         Race.objects.filter(slug="test-mont-blanc").delete()
         events = [
@@ -1301,9 +1302,9 @@ class RaceSubmissionServiceTests(TestCase):
 
     def test_resolve_anthropic_key_prefers_user_stored(self) -> None:
         """User's stored key má přednost před system env var."""
-        from accounts.integrations import encrypt_token
         from django.test import override_settings
 
+        from accounts.integrations import encrypt_token
         from races.submission_service import resolve_anthropic_key
 
         user = User.objects.create_user(

@@ -42,11 +42,20 @@ class PublicEventStatusTests(TestCase):
         return reverse("public-event-status", kwargs={"slug": slug})
 
     def test_v2_payload_has_all_identity_and_termin_fields(self) -> None:
+        # Pevný začátek v 10:00 UTC: s defaultem `now + 14 dní` akce
+        # (trvání 4 h) při běhu testu mezi 20:00-24:00 UTC přetekla přes
+        # půlnoc → vícedenní (`endDate` != None, `duration` 2) a test
+        # nedeterministicky padal. Akce zůstává 13-14 dní v budoucnu.
+        starts = (timezone.now() + timedelta(days=14)).replace(
+            hour=10, minute=0, second=0, microsecond=0
+        )
         event = _make_event(
             self.ws,
             title="Letní běžecký kemp 2026",
             location_text="Beskydy",
             difficulty=Event.DIFFICULTY_MODERATE,
+            starts_at=starts,
+            ends_at=starts + timedelta(hours=4),
         )
         resp = self.client.get(self._url(event.slug))
         self.assertEqual(resp.status_code, status.HTTP_200_OK)

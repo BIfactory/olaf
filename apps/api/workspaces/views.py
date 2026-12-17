@@ -96,6 +96,12 @@ def _can_view_workspace_people(user, workspace: Workspace) -> bool:
     ).exists()
 
 
+def _wants_children(request: Request) -> bool:
+    """``?include_children=1`` — souhrnný CRM přehled vč. podřízených
+    komunit (workspaces.crm_hierarchy)."""
+    return request.query_params.get("include_children") in ("1", "true")
+
+
 WORKSPACE_IMAGE_MAX_BYTES = 8 * 1024 * 1024
 
 
@@ -610,6 +616,15 @@ def workspace_members(request: Request, slug: str) -> Response:
     except Workspace.DoesNotExist:
         return Response(status=status.HTTP_404_NOT_FOUND)
 
+    if _wants_children(request):
+        # Souhrn přes hierarchii jen pro owner/admin této komunity —
+        # spolupořadatelé akcí (EventCollaborator) ho neuvidí.
+        if not _is_owner(request.user, workspace):
+            return Response(status=status.HTTP_403_FORBIDDEN)
+        from .crm_hierarchy import members_summary
+
+        return Response(members_summary(workspace, request))
+
     if not _can_view_workspace_people(request.user, workspace):
         return Response(status=status.HTTP_403_FORBIDDEN)
 
@@ -868,6 +883,15 @@ def workspace_participants(request: Request, slug: str) -> Response:
         workspace = _get_workspace_or_alias(slug)
     except Workspace.DoesNotExist:
         return Response(status=status.HTTP_404_NOT_FOUND)
+
+    if _wants_children(request):
+        # Souhrn přes hierarchii jen pro owner/admin této komunity —
+        # spolupořadatelé akcí (EventCollaborator) ho neuvidí.
+        if not _is_owner(request.user, workspace):
+            return Response(status=status.HTTP_403_FORBIDDEN)
+        from .crm_hierarchy import participants_summary
+
+        return Response(participants_summary(workspace))
 
     if not _can_view_workspace_people(request.user, workspace):
         return Response(status=status.HTTP_403_FORBIDDEN)

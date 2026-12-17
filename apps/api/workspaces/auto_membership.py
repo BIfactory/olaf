@@ -7,13 +7,17 @@ konzervativní — nesmí obejít existující pravidla vstupu:
 - Jen potvrzená registrace (``RSVP.STATUS_YES``) uživatele s účtem
   (ověřený e-mail = jediný stav, ve kterém se lze přihlásit; light /
   guest uživatelé z anonymní registrace ho nemají).
-- Jen veřejné komunity (``visibility=public``). Soukromé a neveřejné
-  komunity mají vstup jen na pozvánku — automatické členství by
-  zpřístupnilo neveřejný obsah, proto se vynechávají.
+- Veřejné komunity (``visibility=public``) → aktivní člen.
+- Soukromé a neveřejné komunity → jen žádost o členství (``pending``),
+  kterou schvaluje správce existujícím mechanismem (pending-members,
+  approve / reject). Rozhodnutí Lubo 17. 12. 2026. Pending nemá žádná
+  práva aktivního člena (viz kontroly stavu v workspaces/views,
+  discussions/*, events/views ``_set_event_shared_workspaces``).
 - Komunita, do které je akce jen *sdílená*, jen když do ní smí sdílet
   pouze správci (``event_sharing_policy=admin_only``) — sdílení je pak
   rozhodnutím správce. U ``members`` může sdílet kdokoli z členů, což
-  samo o sobě není souhlas s přijímáním nových členů.
+  samo o sobě není souhlas s přijímáním nových členů — takové komunity
+  (veřejné i neveřejné) se zatím vynechávají.
 - Osobní komunity (``is_personal``) nikdy.
 - Existující záznam členství (active / pending / removed, jakákoli role)
   se nemění: žádná změna role, pending zůstává pending, removed
@@ -39,22 +43,33 @@ from .models import Workspace, WorkspaceMember
 logger = logging.getLogger(__name__)
 
 
-def eligible_workspaces(event) -> list[Workspace]:
-    """Komunity, do kterých smí účast na ``event`` automaticky přidat."""
+def membership_targets(event) -> list[tuple[Workspace, str]]:
+    """Komunity, kam účast na ``event`` automaticky přidá, se stavem
+    nového záznamu (``active`` ve veřejné, ``pending`` v soukromé /
+    neveřejné komunitě)."""
     candidates: list[tuple[Workspace, bool]] = [(event.workspace, True)]
     candidates += [(ws, False) for ws in event.shared_workspaces.all()]
-    out: list[Workspace] = []
+    out: list[tuple[Workspace, str]] = []
     seen: set[int] = set()
     for ws, is_primary in candidates:
         if ws.pk in seen or ws.is_personal:
             continue
-        if ws.visibility != Workspace.VISIBILITY_PUBLIC:
-            continue
         if not is_primary and ws.event_sharing_policy != Workspace.EVENT_SHARING_ADMIN_ONLY:
             continue
         seen.add(ws.pk)
-        out.append(ws)
+        status = (
+            WorkspaceMember.STATUS_ACTIVE
+            if ws.visibility == Workspace.VISIBILITY_PUBLIC
+            else WorkspaceMember.STATUS_PENDING
+        )
+        out.append((ws, status))
     return out
+
+
+def eligible_workspaces(event) -> list[Workspace]:
+    """Komunity, do kterých smí účast na ``event`` automaticky přidat
+    (aktivní členství i žádost)."""
+    return [ws for ws, _status in membership_targets(event)]
 
 
 def _qualifies(rsvp) -> bool:
@@ -108,30 +123,49 @@ def _create(rsvp) -> list[int]:
 
     event = rsvp.event
     created_ids: list[int] = []
-    for ws in eligible_workspaces(event):
-        _member, created = WorkspaceMember.objects.get_or_create(
+    for ws, status in membership_targets(event):
+        member, created = WorkspaceMember.objects.get_or_create(
             workspace=ws,
             user=rsvp.user,
-            defaults={
-                "role": WorkspaceMember.ROLE_MEMBER,
-                "status": WorkspaceMember.STATUS_ACTIVE,
-            },
+            defaults={"role": WorkspaceMember.ROLE_MEMBER, "status": status},
         )
         if not created:
             continue  # existující stav i role zůstávají beze změny
         created_ids.append(ws.pk)
+        is_request = status == WorkspaceMember.STATUS_PENDING
         audit_log(
             actor=None,
             action=AuditLog.ACTION_MEMBER_ADD,
             workspace=ws,
             target_type="workspace_member",
             target_id=ws.pk,
-            summary="Automaticky přidán člen po potvrzené registraci na akci",
+            summary=(
+                "Automatická žádost o členství po potvrzené registraci na akci"
+                if is_request
+                else "Automaticky přidán člen po potvrzené registraci na akci"
+            ),
             payload={
                 "added_user_ids": [rsvp.user_id],
+                "status": status,
                 "source": "rsvp",
                 "event_id": event.pk,
                 "rsvp_id": rsvp.pk,
             },
         )
+        if is_request:
+            # Existující notifikace správcům o nové žádosti — až po
+            # potvrzení transakce registrace (při rollbacku nic nepošle);
+            # jen u nově vzniklé žádosti, takže bez duplicit.
+            transaction.on_commit(lambda m=member: _notify_request(m))
     return created_ids
+
+
+def _notify_request(member: WorkspaceMember) -> None:
+    from .notifications import notify_workspace_join_request
+
+    try:
+        notify_workspace_join_request(member)
+    except Exception:
+        logger.exception(
+            "auto_membership: notifikace o žádosti %s selhala", member.pk
+        )

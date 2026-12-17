@@ -106,19 +106,23 @@ WORKSPACE_IMAGE_MAX_BYTES = 8 * 1024 * 1024
 
 
 def _user_role_in_workspace(user, workspace: Workspace) -> str | None:
+    """Role jen *aktivního* člena. Pending (čeká na schválení) a removed
+    nemají přístup člena — soukromou komunitu ani koncepty akcí nevidí.
+    Stav žádosti vrací serializer přes `my_membership`."""
     if not user or not user.is_authenticated:
         return None
     membership = WorkspaceMember.objects.filter(
-        workspace=workspace, user=user
+        workspace=workspace, user=user, status=WorkspaceMember.STATUS_ACTIVE
     ).first()
     return membership.role if membership else None
 
 
 def _user_is_member(user, workspace: Workspace) -> bool:
+    """Jen aktivní člen (viz `_user_role_in_workspace`)."""
     if not user or not user.is_authenticated:
         return False
     return WorkspaceMember.objects.filter(
-        workspace=workspace, user=user
+        workspace=workspace, user=user, status=WorkspaceMember.STATUS_ACTIVE
     ).exists()
 
 
@@ -264,7 +268,11 @@ def my_workspaces(request: Request) -> Response:
             m.workspace, context={"request": request}
         ).data
         data["my_role"] = m.role
-        data["can_share_events"] = _user_can_share_events(m.role, m.workspace)
+        # Sdílet smí jen aktivní člen (pending/removed ne).
+        data["can_share_events"] = (
+            m.status == WorkspaceMember.STATUS_ACTIVE
+            and _user_can_share_events(m.role, m.workspace)
+        )
         out.append(data)
     return Response(out)
 

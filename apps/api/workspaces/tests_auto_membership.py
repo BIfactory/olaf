@@ -26,7 +26,10 @@ from events.models import RSVP, Event
 from events.notifications import notify_event_available_in_workspaces
 from events.tests import _valid_answers
 from notifications.models import Notification
-from workspaces.auto_membership import eligible_workspaces, ensure_rsvp_memberships
+from workspaces.auto_membership import (
+    ensure_rsvp_memberships,
+    membership_targets,
+)
 from workspaces.models import Workspace, WorkspaceMember
 
 M = WorkspaceMember
@@ -84,9 +87,13 @@ class Base(TestCase):
 
 
 class RulesTests(Base):
-    def test_eligible_only_public_and_admin_shared(self):
+    def test_targets_public_active_nonpublic_pending(self):
+        # E4a (Lubo 17. 12. 2026): soukromá / neveřejná → jen žádost (pending);
+        # sdílená s politikou „members" ani osobní se nepřidává.
         self.assertEqual(
-            [w.slug for w in eligible_workspaces(self.event)], ["domovska", "sdilena-admin"],
+            sorted((w.slug, st) for w, st in membership_targets(self.event)),
+            [("domovska", M.STATUS_ACTIVE), ("neverejna", M.STATUS_PENDING),
+             ("sdilena-admin", M.STATUS_ACTIVE), ("soukroma", M.STATUS_PENDING)],
         )
 
     def test_confirmed_registration_creates_active_member(self):
@@ -95,13 +102,17 @@ class RulesTests(Base):
         for ws in (self.home, self.shared_admin):
             m = _membership(ws, self.alena)
             self.assertEqual((m.role, m.status), (M.ROLE_MEMBER, M.STATUS_ACTIVE), ws.slug)
-        for ws in (self.shared_members, self.private, self.unlisted, self.personal):
+        for ws in (self.private, self.unlisted):
+            m = _membership(ws, self.alena)
+            self.assertEqual((m.role, m.status), (M.ROLE_MEMBER, M.STATUS_PENDING), ws.slug)
+        for ws in (self.shared_members, self.personal):
             self.assertIsNone(_membership(ws, self.alena), ws.slug)
 
-    def test_private_own_community_not_joined(self):
+    def test_private_own_community_gets_pending_request(self):
         priv_event = _event(self.private, slug="soukroma-akce")
         RSVP.create_for_event(event=priv_event, user=self.alena, questionnaire_answers={})
-        self.assertIsNone(_membership(self.private, self.alena))
+        m = _membership(self.private, self.alena)
+        self.assertEqual((m.role, m.status), (M.ROLE_MEMBER, M.STATUS_PENDING))
 
     def test_personal_own_community_not_joined(self):
         ev = _event(self.personal, slug="osobni-akce")
@@ -114,7 +125,7 @@ class RulesTests(Base):
         rsvp = RSVP.objects.get(event=self.event, user=self.alena)
         rsvp.save()
         self.assertEqual(ensure_rsvp_memberships(rsvp), [])
-        self.assertEqual(M.objects.filter(user=self.alena).count(), 2)
+        self.assertEqual(M.objects.filter(user=self.alena).count(), 4)
 
     def test_existing_roles_and_states_untouched(self):
         admin = _user("admin")
@@ -168,7 +179,10 @@ class RulesTests(Base):
         RSVP.create_for_event(event=self.event, user=self.alena, questionnaire_answers={})
         RSVP.create_for_event(event=self.event, user=self.alena, questionnaire_answers={})
         rows = AuditLog.objects.filter(action=AuditLog.ACTION_MEMBER_ADD, payload__source="rsvp")
-        self.assertEqual(sorted(r.workspace.slug for r in rows), ["domovska", "sdilena-admin"])
+        self.assertEqual(
+            sorted((r.workspace.slug, r.payload["status"]) for r in rows),
+            [("domovska", "active"), ("neverejna", "pending"), ("sdilena-admin", "active"), ("soukroma", "pending")],
+        )
         self.assertTrue(all(r.payload["added_user_ids"] == [self.alena.pk] for r in rows))
         self.assertTrue(all(r.actor is None for r in rows))
 
@@ -284,8 +298,8 @@ class TransactionTests(Base):
         self.assertFalse(M.objects.filter(user=self.alena).exists())
         # S --apply se doplní přesně podle pravidel; opakování nic nezmění.
         call_command("repair_rsvp_memberships", "--event", str(self.event.pk), "--apply", stdout=StringIO())
-        expected = {ws.pk for ws in eligible_workspaces(self.event)}
-        got = set(M.objects.filter(user=self.alena, status=M.STATUS_ACTIVE).values_list("workspace_id", flat=True))
+        expected = {(ws.pk, st) for ws, st in membership_targets(self.event)}
+        got = set(M.objects.filter(user=self.alena).values_list("workspace_id", "status"))
         self.assertEqual(got, expected)
         out = StringIO()
         call_command("repair_rsvp_memberships", "--rsvp", str(rsvp.pk), "--apply", stdout=out)

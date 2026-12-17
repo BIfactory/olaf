@@ -103,6 +103,10 @@ class MembersListTests(TestCase):
         v members listingu (musí být explicitně přidán)."""
         ev = _make_event(self.ws, slug="rsvp-only")
         participant = _make_user("ghost@v2.test", first_name="Duch")
+        # Light user (bez ověřeného e-mailu) - přihlášený účastník by se
+        # stal členem automaticky (sync komunit, tests_auto_membership).
+        participant.email_verified = False
+        participant.save(update_fields=["email_verified"])
         RSVP.objects.create(
             event=ev, user=participant, status=RSVP.STATUS_YES
         )
@@ -144,6 +148,9 @@ class ParticipantsListTests(TestCase):
     def test_returns_rsvpers_only(self) -> None:
         ev = _make_event(self.ws, slug="ev")
         rsvper = _make_user("p@v2.test", first_name="Petr")
+        # Light user - přihlášený účastník by se stal členem automaticky.
+        rsvper.email_verified = False
+        rsvper.save(update_fields=["email_verified"])
         RSVP.objects.create(event=ev, user=rsvper, status=RSVP.STATUS_YES)
         r = self.client.get(self.url)
         self.assertEqual(r.status_code, 200)

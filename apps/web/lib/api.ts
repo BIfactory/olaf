@@ -1344,6 +1344,17 @@ export interface WorkspaceMemberSummary {
   /** CRM annotations — empty when no profile row exists yet. */
   note?: string;
   tag_ids?: number[];
+  /** Jen v souhrnu `include_children=1`: true = aktivní člen této
+   *  komunity (ne jen podřízené). */
+  is_direct_member?: boolean;
+  /** Jen v souhrnu `include_children=1`: komunity, odkud osoba je. */
+  source_workspaces?: CrmSourceWorkspace[];
+}
+
+/** Zdrojová komunita osoby v souhrnném CRM nadřazené komunity. */
+export interface CrmSourceWorkspace {
+  slug: string;
+  name: string;
 }
 
 /** V2 — RSVPer, který NENÍ aktivní member komunity. Slim shape pro
@@ -1356,6 +1367,8 @@ export interface WorkspaceParticipantSummary {
   total_rsvps: number;
   upcoming_rsvps: number;
   last_rsvp_at: string | null;
+  /** Jen v souhrnu `include_children=1`. */
+  source_workspaces?: CrmSourceWorkspace[];
 }
 
 /** V2 — explicitně odebraný člen. Pro "Odebraní členové" sbalovací
@@ -1503,6 +1516,16 @@ export const workspaces = {
     }),
   members: (slug: string) =>
     apiFetch<WorkspaceMemberSummary[]>(`/api/workspaces/${slug}/members/`),
+  /** Souhrnný CRM nadřazené komunity vč. všech aktivně připojených
+   *  podřízených komunit (jen owner/admin; jen čtení). */
+  membersWithChildren: (slug: string) =>
+    apiFetch<WorkspaceMemberSummary[]>(
+      `/api/workspaces/${slug}/members/?include_children=1`,
+    ),
+  participantsWithChildren: (slug: string) =>
+    apiFetch<WorkspaceParticipantSummary[]>(
+      `/api/workspaces/${slug}/participants/?include_children=1`,
+    ),
   memberDetail: (slug: string, userId: number) =>
     apiFetch<WorkspaceMemberDetail>(
       `/api/workspaces/${slug}/members/${userId}/`,

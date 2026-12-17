@@ -12,6 +12,7 @@ import {
 import { Avatar } from "@/components/ui/avatar";
 import { Alert } from "@/components/ui/card";
 import { useConfirm } from "@/components/ui/confirm-dialog";
+import { WorkspaceCrmHierarchySummary } from "@/components/workspace-crm-hierarchy-summary";
 import { WorkspaceInviteSection } from "@/components/workspace-invite-section";
 import { WorkspacePendingMembersSection } from "@/components/workspace-pending-members";
 import {
@@ -127,6 +128,29 @@ export function MembersCrmView({ slug }: { slug: string }) {
     };
   }, [slug, router]);
 
+  // Souhrn „Včetně podřízených komunit" — jen owner/admin a jen když
+  // má komunita aspoň jednu aktivně připojenou podřízenou komunitu.
+  const [includeChildren, setIncludeChildren] = useState(false);
+  const [activeChildCount, setActiveChildCount] = useState(0);
+  const myRole = workspace?.my_role;
+  useEffect(() => {
+    if (myRole !== "owner" && myRole !== "admin") return;
+    let cancelled = false;
+    workspaces
+      .hierarchy(slug)
+      .then((h) => {
+        if (!cancelled) {
+          setActiveChildCount(
+            h.children.filter((c) => c.link_status === "active").length,
+          );
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [slug, myRole]);
+
   function patchMember(memberId: number, patch: Partial<WorkspaceMemberSummary>) {
     setMembers((prev) =>
       prev ? prev.map((m) => (m.id === memberId ? { ...m, ...patch } : m)) : prev,
@@ -146,6 +170,35 @@ export function MembersCrmView({ slug }: { slug: string }) {
   const isOwner = workspace?.my_role === "owner";
   const isOwnerOrAdmin =
     workspace?.my_role === "owner" || workspace?.my_role === "admin";
+
+  const childrenToggle =
+    isOwnerOrAdmin && activeChildCount > 0 ? (
+      <label className="inline-flex w-fit cursor-pointer items-center gap-2 rounded-md border border-border bg-surface px-3 py-2 text-sm font-medium text-ink-700 hover:bg-surface-muted focus-within:ring-2 focus-within:ring-brand">
+        <input
+          type="checkbox"
+          checked={includeChildren}
+          onChange={(e) => setIncludeChildren(e.target.checked)}
+        />
+        Včetně podřízených komunit
+      </label>
+    ) : null;
+
+  if (includeChildren && childrenToggle) {
+    return (
+      <div className="flex flex-col gap-6">
+        <header className="flex flex-col gap-4">
+          <div>
+            <p className="text-sm font-medium text-brand">Členové</p>
+            <h1 className="mt-1 text-3xl font-semibold tracking-tight text-ink-900 sm:text-4xl">
+              Lidé včetně podřízených komunit
+            </h1>
+          </div>
+          {childrenToggle}
+        </header>
+        <WorkspaceCrmHierarchySummary slug={slug} />
+      </div>
+    );
+  }
 
   async function refreshMembers() {
     const list = await workspaces.members(slug).catch(() => null);
@@ -207,6 +260,7 @@ export function MembersCrmView({ slug }: { slug: string }) {
             Export CSV ↓
           </a>
         </div>
+        {childrenToggle}
       </header>
 
       {invitePanelOpen && isOwnerOrAdmin && (

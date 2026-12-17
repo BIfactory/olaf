@@ -244,7 +244,9 @@ def _audience_for_topic(topic: Topic) -> list[User]:
 
     if not is_event:
         recipients.update(
-            WorkspaceMember.objects.filter(workspace_id=topic.parent_id)
+            WorkspaceMember.objects.filter(
+                workspace_id=topic.parent_id, status=WorkspaceMember.STATUS_ACTIVE
+            )
             .values_list("user_id", flat=True)
         )
     else:
@@ -261,7 +263,9 @@ def _audience_for_topic(topic: Topic) -> list[User]:
             .values_list("user_id", flat=True)
         )
         recipients.update(
-            WorkspaceMember.objects.filter(workspace=event.workspace)
+            WorkspaceMember.objects.filter(
+                workspace=event.workspace, status=WorkspaceMember.STATUS_ACTIVE
+            )
             .values_list("user_id", flat=True)
         )
 

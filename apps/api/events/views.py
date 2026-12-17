@@ -695,6 +695,19 @@ def create_event(request: Request, workspace_slug: str) -> Response:
         payload={"event_slug": event.slug, "status": event.status},
     )
 
+    # Akce založená rovnou jako zveřejněná (přes API; web zakládá koncept)
+    # → stejná notifikace „nová akce v komunitě" jako při zveřejnění
+    # úpravou (update_event). Deduplikace a preference řeší
+    # notify_event_available_in_workspaces.
+    if event.status == Event.STATUS_PUBLISHED:
+        from .notifications import notify_event_available_in_workspaces
+
+        target_ids = {event.workspace_id, *event.shared_workspaces.values_list("id", flat=True)}
+        with contextlib.suppress(Exception):
+            notify_event_available_in_workspaces(
+                event, sorted(target_ids), actor=request.user
+            )
+
     return Response(
         EventPublicSerializer(event, context={"request": request}).data,
         status=status.HTTP_201_CREATED,
@@ -901,9 +914,12 @@ def _set_event_shared_workspaces(
         event.shared_workspaces.clear()
         return
 
-    # Mapa user-ových workspace memberships → role.
+    # Mapa user-ových workspace memberships → role. Jen aktivní členství:
+    # pending (žádost) ani removed do komunity sdílet nesmí.
     memberships = (
-        WorkspaceMember.objects.filter(user=requesting_user)
+        WorkspaceMember.objects.filter(
+            user=requesting_user, status=WorkspaceMember.STATUS_ACTIVE
+        )
         .select_related("workspace")
     )
     role_by_slug: dict[str, str] = {

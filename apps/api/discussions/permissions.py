@@ -34,10 +34,11 @@ def load_event_parent(parent_id: int) -> Event | None:
 
 
 def can_access_workspace_wall(user, workspace: Workspace) -> bool:
+    # Jen aktivní člen — pending (žádost) ani removed nástěnku nevidí.
     if not user or not user.is_authenticated:
         return False
     return WorkspaceMember.objects.filter(
-        workspace=workspace, user=user
+        workspace=workspace, user=user, status=WorkspaceMember.STATUS_ACTIVE
     ).exists()
 
 

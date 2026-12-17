@@ -56,7 +56,9 @@ def _eligible_user_ids_for_topic(topic: Topic) -> set[int]:
     arbitrary platform users."""
     if topic.parent_type == Topic.PARENT_WORKSPACE:
         return set(
-            WorkspaceMember.objects.filter(workspace_id=topic.parent_id)
+            WorkspaceMember.objects.filter(
+                workspace_id=topic.parent_id, status=WorkspaceMember.STATUS_ACTIVE
+            )
             .values_list("user_id", flat=True)
         )
     # Event scope: RSVPed users + workspace members (the latter are
@@ -71,7 +73,9 @@ def _eligible_user_ids_for_topic(topic: Topic) -> set[int]:
         .values_list("user_id", flat=True)
     )
     ws_members = set(
-        WorkspaceMember.objects.filter(workspace=event.workspace)
+        WorkspaceMember.objects.filter(
+            workspace=event.workspace, status=WorkspaceMember.STATUS_ACTIVE
+        )
         .values_list("user_id", flat=True)
     )
     return rsvped | ws_members

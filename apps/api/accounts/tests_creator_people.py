@@ -193,11 +193,15 @@ class CreatorPersonDetailTests(TestCase):
         # Active membership v owner-ově workspace, aby tam byla aspoň
         # jedna položka pro pozitivní check.
         own_ws = self.event.workspace
-        WorkspaceMember.objects.create(
+        # Auto-členství po potvrzené RSVP (sync komunit) už řádek mohlo
+        # založit - nastavíme požadovaný stav místo duplicitního insertu.
+        WorkspaceMember.objects.update_or_create(
             workspace=own_ws,
             user=self.participant,
-            role=WorkspaceMember.ROLE_MEMBER,
-            status=WorkspaceMember.STATUS_ACTIVE,
+            defaults={
+                "role": WorkspaceMember.ROLE_MEMBER,
+                "status": WorkspaceMember.STATUS_ACTIVE,
+            },
         )
 
         self.client.force_authenticate(self.owner)
@@ -318,11 +322,15 @@ class CreatorPersonDetailTests(TestCase):
             user=self.participant,
             note="ujasnit dietu před akcí",
         )
-        WorkspaceMember.objects.create(
+        # Auto-členství po potvrzené RSVP (sync komunit) už řádek mohlo
+        # založit - nastavíme požadovaný stav místo duplicitního insertu.
+        WorkspaceMember.objects.update_or_create(
             workspace=own_ws,
             user=self.participant,
-            role=WorkspaceMember.ROLE_MEMBER,
-            status=WorkspaceMember.STATUS_ACTIVE,
+            defaults={
+                "role": WorkspaceMember.ROLE_MEMBER,
+                "status": WorkspaceMember.STATUS_ACTIVE,
+            },
         )
         OwnerHiddenPerson.objects.create(
             owner=self.owner, target=self.participant
@@ -393,11 +401,15 @@ class CreatorPersonDetailTests(TestCase):
         from workspaces.models import WorkspaceMember
 
         own_ws = self.event.workspace
-        WorkspaceMember.objects.create(
+        # Auto-členství po potvrzené RSVP (sync komunit) už řádek mohlo
+        # založit - nastavíme požadovaný stav místo duplicitního insertu.
+        WorkspaceMember.objects.update_or_create(
             workspace=own_ws,
             user=self.participant,
-            role=WorkspaceMember.ROLE_ADMIN,
-            status=WorkspaceMember.STATUS_ACTIVE,
+            defaults={
+                "role": WorkspaceMember.ROLE_ADMIN,
+                "status": WorkspaceMember.STATUS_ACTIVE,
+            },
         )
         self.client.force_authenticate(self.owner)
         purge_url = reverse(
